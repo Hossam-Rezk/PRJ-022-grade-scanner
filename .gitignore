@@ -14,3 +14,6 @@ check_photo.jpg
 # Model archives (the unpacked model in model/prj022_model is kept)
 model/*.zip
 *.tmp
+
+# Documents (kept locally, not in the repository)
+docs/

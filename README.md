@@ -68,7 +68,7 @@ SciEntsBank and Beetle (SemEval-2013 Task 7) plus a small set of biology answer 
 
 It is weakest on "contradicts", and still misses answers that use the right words in the wrong
 roles, so the website flags uncertain answers for the teacher. Full per-label results are in
-`model/prj022_model/test_results.txt`; the report source is `docs/report.html`.
+`model/prj022_model/test_results.txt`.
 
 ## Train the classifier (Google Colab)
 
@@ -104,4 +104,3 @@ with simulated motors, IR sensors and paper.
 | `pc/settings.py` | port, model names, review threshold |
 | `pc/scanner.py`, `pico/` | the original scanner program and Pico firmware, unchanged |
 | `tests/` | Pico firmware emulator and tests |
-| `docs/SYSTEM_SUMMARY.md` | models, accuracy and response time |
