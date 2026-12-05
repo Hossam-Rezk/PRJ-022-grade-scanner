@@ -1,8 +1,10 @@
 """PRJ-022 Grade Scanner - the marking website (server.py)
 
 Start it with start_server.bat, or:  python pc\\server.py
-Then open http://127.0.0.1:8022 in the browser.
+Teacher pages:  http://127.0.0.1:8022
+Student quiz:   http://127.0.0.1:8022/student.html
 """
+import base64
 import csv
 import datetime
 import io
@@ -14,13 +16,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cv2
 import numpy as np
 import uvicorn
-from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 import grader
 import marking
 import scanjob
+import scanner
 import settings as S
 import sheet
 import storage
@@ -57,12 +60,34 @@ def get_student(results, student_id):
 @app.get("/api/status")
 def status():
     port = scanjob.pico_port()
+    scan = scanjob.job.snapshot()
+    progress = marking.progress()
+    batches = {b for b in (scan["batch"], (progress["current"] or {}).get("batch")) if b}
     return {"pico": {"found": port is not None, "port": port},
             "classifier": grader.describe(),
             "reader": S.OCR_MODEL,
-            "marking": {"pending": marking.pending(), "models": marking.state["models"],
-                        "error": marking.state["error"]},
-            "scan": scanjob.job.snapshot()}
+            "marking": progress,
+            "batches": {b: storage.batch_progress(b) for b in batches},
+            "scan": scan}
+
+
+# ------------------------------------------------------------------ hardware checks
+@app.post("/api/hardware/pico")
+def hardware_pico():
+    try:
+        return scanjob.check_pico()
+    except (scanner.PicoError, RuntimeError) as e:
+        bad(str(e))
+
+
+@app.post("/api/hardware/camera")
+def hardware_camera():
+    try:
+        r = scanjob.check_camera()
+    except (RuntimeError, ImportError) as e:
+        bad(str(e))
+    r["image"] = "data:image/jpeg;base64," + base64.b64encode(r.pop("jpeg")).decode()
+    return r
 
 
 # ------------------------------------------------------------------ exams
@@ -101,6 +126,58 @@ def exam_sheet(exam_id: str):
     data = sheet.pdf_bytes(get_exam(exam_id))
     return Response(data, media_type="application/pdf", headers={
         "Content-Disposition": 'inline; filename="answer-sheet-%s.pdf"' % exam_id})
+
+
+# ------------------------------------------------------------------ student quiz
+@app.get("/api/quiz")
+def quiz_list():
+    return [{"id": e["id"], "title": e["title"], "questions": e["questions"]}
+            for e in storage.list_exams()]
+
+
+@app.get("/api/quiz/{exam_id}")
+def quiz(exam_id: str):
+    """The exam as a student sees it: no model answers, no correct options."""
+    exam = get_exam(exam_id)
+    questions = []
+    for q in exam["questions"]:
+        item = {"id": q["id"], "type": q.get("type", "written"), "text": q["text"],
+                "marks": storage.question_marks(q)}
+        if storage.is_mcq(q):
+            item["options"] = q["options"]
+        questions.append(item)
+    return {"id": exam["id"], "title": exam["title"], "subject": exam.get("subject", ""),
+            "questions": questions, "out_of": storage.exam_marks(exam)}
+
+
+@app.post("/api/quiz/{exam_id}/submit")
+def quiz_submit(exam_id: str, body: dict = Body(...)):
+    """Mark a student's answers and return the result with the correct answers."""
+    exam = get_exam(exam_id)
+    name = str(body.get("name") or "").strip()[:80]
+    if not name:
+        bad("Please write your name.")
+    given = body.get("answers") or {}
+    if not isinstance(given, dict):
+        bad("Bad answers.")
+    try:
+        _, student = marking.mark_online(exam, name, given)
+    except Exception as e:
+        bad("Your answers could not be marked: %s" % e, 500)
+    feedback = []
+    for q in exam["questions"]:
+        a = student["answers"][q["id"]]
+        item = {"id": q["id"], "type": q.get("type", "written"), "text": q["text"],
+                "marks": a["marks"], "out_of": storage.question_marks(q), "verdict": a["verdict"]}
+        if storage.is_mcq(q):
+            item.update(options=q["options"], your_choice=a["choice"], correct_choice=q["answer"])
+        else:
+            item.update(your_answer=a["text"], model_answer=[
+                {"text": p["text"], "marks": p["marks"], "verdict": r["verdict"]}
+                for p, r in zip(q["points"], a["points"])])
+        feedback.append(item)
+    return {"name": name, "total": student["total"], "out_of": storage.exam_marks(exam),
+            "questions": feedback}
 
 
 # ------------------------------------------------------------------ scanning
@@ -157,8 +234,25 @@ def batches():
 
 
 @app.get("/api/batches/{batch_id}")
-def batch(batch_id: str):
-    return get_results(batch_id)
+def batch(batch_id: str, request: Request):
+    """The batch's results. Answers 304 when nothing changed, so the website
+    can poll it cheaply."""
+    get_results(batch_id)
+    path = storage.batch_dir(batch_id) / "results.json"
+    tag = '"%d"' % path.stat().st_mtime_ns
+    if request.headers.get("if-none-match") == tag:
+        return Response(status_code=304, headers={"ETag": tag})
+    return Response(path.read_bytes(), media_type="application/json",
+                    headers={"ETag": tag, "Cache-Control": "no-cache"})
+
+
+@app.post("/api/batches/{batch_id}/remark")
+def batch_remark(batch_id: str):
+    get_results(batch_id)
+    try:
+        return {"sheets": marking.remark(batch_id)}
+    except RuntimeError as e:
+        bad(str(e))
 
 
 @app.get("/api/batches/{batch_id}/file/{path:path}")
@@ -183,20 +277,29 @@ def student_update(batch_id: str, student_id: int, body: dict = Body(...)):
 
 @app.post("/api/batches/{batch_id}/students/{student_id}/answers/{qid}")
 def answer_update(batch_id: str, student_id: int, qid: str, body: dict = Body(...)):
-    """Either {"text": ...} to correct the recognised text (the answer is marked
-    again), or {"point": 0, "override": "supports"} to correct one verdict."""
+    """{"text": ...} corrects the recognised text (the answer is marked again);
+    {"point": 0, "override": "supports"} corrects one verdict;
+    {"choice": 2} sets a multiple-choice answer (-1 = blank, null = as read)."""
     with storage.LOCK:
         results = get_results(batch_id)
         student = get_student(results, student_id)
         if qid not in student["answers"]:
             bad("Answer not found.", 404)
-        if "text" in body:
+        answer = student["answers"][qid]
+        if answer.get("type") == "mcq":
+            choice = body.get("choice")
+            question = next(q for q in results["exam"]["questions"] if q["id"] == qid)
+            if choice is not None and (not isinstance(choice, int) or
+                                       not -1 <= choice < len(question["options"])):
+                bad("Bad choice.")
+            marking.set_choice(results, student, qid, choice)
+        elif "text" in body:
             marking.regrade(results, student, qid, str(body["text"]))
         else:
             verdict = body.get("override")
             index = body.get("point")
             if verdict not in (None,) + grader.VERDICTS or not isinstance(index, int) or \
-                    not 0 <= index < len(student["answers"][qid]["points"]):
+                    not 0 <= index < len(answer["points"]):
                 bad("Bad verdict.")
             marking.set_override(results, student, qid, index, verdict)
         storage.save_results(batch_id, results)
@@ -228,8 +331,10 @@ def main():
     os.makedirs(S.EXAMS, exist_ok=True)
     os.makedirs(S.SCANS, exist_ok=True)
     marking.start()
-    print("PRJ-022 Grade Scanner: open http://%s:%d in the browser. Ctrl+C stops the server."
-          % (S.HOST, S.PORT))
+    print("PRJ-022 Grade Scanner")
+    print("  Teacher pages: http://%s:%d" % (S.HOST, S.PORT))
+    print("  Student quiz:  http://%s:%d/student.html" % (S.HOST, S.PORT))
+    print("Ctrl+C stops the server.")
     if "--open" in sys.argv:
         import threading
         import webbrowser

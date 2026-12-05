@@ -202,16 +202,55 @@ class ScanJob:
                 cam.close()
 
 
+_port_cache = {"time": 0.0, "port": None}
+
+
 def pico_port():
-    """The Pico's USB serial port name, or None. Does not open the port."""
+    """The Pico's USB serial port name, or None. Does not open the port.
+    Listing the ports is slow on Windows, so the answer is kept for 3 s."""
+    if time.time() - _port_cache["time"] < 3:
+        return _port_cache["port"]
+    port = None
     try:
         from serial.tools import list_ports
+        for p in list_ports.comports():
+            if p.vid == scanner.PICO_USB_VENDOR:
+                port = p.device
+                break
     except ImportError:
-        return None
-    for p in list_ports.comports():
-        if p.vid == scanner.PICO_USB_VENDOR:
-            return p.device
-    return None
+        pass
+    _port_cache.update(time=time.time(), port=port)
+    return port
+
+
+def check_pico():
+    """Open the Pico, ask for its version, state and sensors, close it."""
+    if job.busy():
+        raise RuntimeError("A scan is running; the Pico is in use.")
+    link = scanner.PicoLink()
+    try:
+        return {"port": link.port, "version": link.version, "status": link.send("STATUS"),
+                "sensors": link.send("SENSORS"), "beep": link.send("BEEP 1")}
+    finally:
+        link.close()
+
+
+def check_camera():
+    """Turn the camera on, take one picture the way a scan does, turn it off.
+    Returns the picture as a small JPEG for the website."""
+    if job.busy():
+        raise RuntimeError("A scan is running; the camera is in use.")
+    started = time.time()
+    cam = scanner.Camera()
+    try:
+        image, score = cam.capture_best()
+    finally:
+        cam.close()
+    small = cv2.resize(image, (640, int(640 * image.shape[0] / image.shape[1])))
+    ok, jpg = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 80])
+    return {"width": int(image.shape[1]), "height": int(image.shape[0]),
+            "sharpness": round(score), "blurry": score < scanner.BLURRY_BELOW,
+            "seconds": round(time.time() - started, 1), "jpeg": jpg.tobytes()}
 
 
 job = ScanJob()

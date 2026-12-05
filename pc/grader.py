@@ -59,7 +59,8 @@ class Grader:
         source = str(folder) if folder else S.FALLBACK_CLASSIFIER
         self.torch = torch
         self.tokenizer = AutoTokenizer.from_pretrained(source)
-        self.model = AutoModelForSequenceClassification.from_pretrained(source)
+        self.device = "cuda" if torch.cuda.is_available() else "cpu"   # NVIDIA GPU if present
+        self.model = AutoModelForSequenceClassification.from_pretrained(source).to(self.device)
         self.model.eval()
         self.fine_tuned = folder is not None
         labels = self.model.config.id2label
@@ -76,7 +77,7 @@ class Grader:
             return []
         with self.lock:
             enc = self.tokenizer([p[0] for p in pairs], [p[1] for p in pairs], padding=True,
-                                 truncation=True, max_length=256, return_tensors="pt")
+                                 truncation=True, max_length=256, return_tensors="pt").to(self.device)
             with self.torch.no_grad():
                 probs = self.model(**enc).logits.softmax(-1).tolist()
         out = []

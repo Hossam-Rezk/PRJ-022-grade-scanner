@@ -118,3 +118,39 @@ tfoot td { color: var(--muted); border-bottom: 0; }
   color: #fff; padding: 10px 18px; border-radius: 10px; font-weight: 600; z-index: 20;
   max-width: 80vw; }
 #toast.bad { background: var(--bad); }
+
+/* type switch, MCQ options, progress, hardware check */
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; background: #fff; padding: 5px 12px; font: inherit; font-size: 13px;
+  font-weight: 600; color: var(--muted); cursor: pointer; }
+.seg button.on { background: var(--accent-soft); color: var(--accent); }
+.option { display: grid; grid-template-columns: 26px 22px minmax(0, 1fr) auto; gap: 8px;
+  align-items: center; margin-bottom: 6px; }
+.option input[type=radio] { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.option input[type=text] { margin: 0; }
+.letter { font-weight: 700; color: var(--muted); text-align: center; }
+.tag { font-size: 11.5px; font-weight: 700; padding: 1px 7px; border-radius: 99px;
+  background: var(--grey-bg); color: var(--muted); }
+.tag.mcq { background: var(--info-bg); color: var(--info); }
+.v-correct { background: var(--good-bg); color: var(--good); }
+.v-wrong { background: var(--bad-bg); color: var(--bad); }
+.v-several { background: var(--warn-bg); color: var(--warn); }
+.choices { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.choice { display: flex; gap: 8px; align-items: center; padding: 6px 10px; border-radius: 8px;
+  border: 1px solid var(--line); font-size: 14px; }
+.choice.right { border-color: #a7d7c0; background: var(--good-bg); }
+.choice.picked:not(.right) { border-color: #efb8b3; background: var(--bad-bg); }
+.choice small { margin-left: auto; color: var(--muted); }
+.meter { height: 10px; border-radius: 99px; background: var(--grey-bg); overflow: hidden; margin: 6px 0; }
+.meter > div { height: 100%; background: var(--accent); border-radius: 99px; transition: width .6s ease; }
+.meter.thin { height: 6px; }
+.meter.live > div { background: #5aa889; }
+.progress-box { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px;
+  background: #fbfdfc; }
+.progress-box b { font-size: 15px; }
+.check { margin-top: 12px; font-size: 14px; }
+.check img { width: 100%; border-radius: 8px; border: 1px solid var(--line); margin-top: 8px; }
+.check .ok { color: var(--good); font-weight: 700; }
+.check .no { color: var(--bad); font-weight: 700; }
+
+[hidden] { display: none !important; }

@@ -26,6 +26,11 @@
         <h2>Exams</h2>
         <div id="exam-list" class="list"></div>
         <button id="exam-new" class="btn full">+ New exam</button>
+        <hr>
+        <h3>Student quiz</h3>
+        <p class="hint">Students can answer an exam on the website and get their marks and the
+          correct answers straight away.</p>
+        <a class="btn full" href="student.html" target="_blank">Open the student page</a>
       </aside>
       <div id="exam-editor"></div>
     </div>
@@ -33,31 +38,42 @@
 
   <section id="tab-scan" class="tab" hidden>
     <div class="grid2">
-      <div class="card">
-        <h2>Scan a batch</h2>
-        <label>Exam<select id="scan-exam"></select></label>
-        <label>Batch name<input id="scan-name" placeholder="e.g. Class 2B, Tuesday"></label>
-        <label>Source
-          <select id="scan-source">
-            <option value="real">Scanner (Pico over USB + camera)</option>
-            <option value="sim">Simulation (no hardware needed)</option>
-          </select>
-        </label>
-        <div class="row">
-          <button id="scan-start" class="btn primary">Start scanning</button>
-          <button id="scan-resume" class="btn primary" hidden>Continue</button>
-          <button id="scan-stop" class="btn danger" hidden>Stop</button>
+      <div class="stack">
+        <div class="card">
+          <h2>Scan a batch</h2>
+          <label>Exam<select id="scan-exam"></select></label>
+          <label>Batch name<input id="scan-name" placeholder="e.g. Class 2B, Tuesday"></label>
+          <label>Source
+            <select id="scan-source">
+              <option value="real">Scanner (Pico over USB + camera)</option>
+              <option value="sim">Simulation (no hardware needed)</option>
+            </select>
+          </label>
+          <div class="row">
+            <button id="scan-start" class="btn primary">Start scanning</button>
+            <button id="scan-resume" class="btn primary" hidden>Continue</button>
+            <button id="scan-stop" class="btn danger" hidden>Stop</button>
+          </div>
+          <p id="scan-message" class="note"></p>
+          <hr>
+          <h3>Or mark photos from this PC</h3>
+          <p class="hint">Photos of the printed answer sheet, with all four corner markers visible.</p>
+          <input type="file" id="upload-files" accept="image/*" multiple>
+          <button id="upload-go" class="btn">Mark these photos</button>
         </div>
-        <p id="scan-message" class="note"></p>
-        <hr>
-        <h3>Or mark photos from this PC</h3>
-        <p class="hint">Photos of the printed answer sheet, with all four corner markers visible.</p>
-        <input type="file" id="upload-files" accept="image/*" multiple>
-        <button id="upload-go" class="btn">Mark these photos</button>
+        <div class="card">
+          <h2>Check the hardware</h2>
+          <p class="hint">Close Thonny first: only one program can use the Pico at a time.</p>
+          <div class="row">
+            <button id="check-pico" class="btn">Check the Pico</button>
+            <button id="check-camera" class="btn">Check the camera</button>
+          </div>
+          <div id="check-result"></div>
+        </div>
       </div>
       <div class="card">
         <h2>Progress</h2>
-        <div id="scan-progress" class="progress"></div>
+        <div id="scan-progress"></div>
         <pre id="scan-log" class="log">Nothing scanned yet.</pre>
       </div>
     </div>
@@ -67,7 +83,9 @@
     <div class="bar">
       <label class="inline">Batch <select class="batch-select"></select></label>
       <span id="review-summary" class="hint"></span>
+      <button id="remark" class="btn small" hidden>Mark all again</button>
     </div>
+    <div id="review-progress"></div>
     <div class="split">
       <aside class="card side">
         <h2>Students</h2>

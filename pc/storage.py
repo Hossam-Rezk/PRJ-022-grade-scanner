@@ -12,6 +12,7 @@ import settings as S
 LOCK = threading.RLock()
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 MAX_LINES = 12
+MAX_OPTIONS = 6
 
 
 def check_id(value):
@@ -42,36 +43,61 @@ def write_json(path, data):
 
 
 # ------------------------------------------------------------------ exams
+def _number(value, default):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def clean_question(q, n):
+    """Validate one question: type "written" (model-answer key points, read
+    from handwriting) or "mcq" (options with one correct answer, read from
+    filled bubbles)."""
+    text = str(q.get("text") or "").strip()
+    if not text:
+        raise ValueError("Question %d has no question text." % n)
+    qtype = q.get("type") or "written"
+    if qtype == "mcq":
+        options, answer = [], None
+        for i, option in enumerate(q.get("options") or []):
+            option = str(option or "").strip()
+            if option:
+                if str(i) == str(q.get("answer")):
+                    answer = len(options)
+                options.append(option)
+        if not 2 <= len(options) <= MAX_OPTIONS:
+            raise ValueError("Question %d: a multiple-choice question needs 2 to %d options."
+                             % (n, MAX_OPTIONS))
+        if answer is None:
+            raise ValueError("Question %d: choose which option is the correct answer." % n)
+        marks = _number(q.get("marks"), 1)
+        if marks <= 0:
+            raise ValueError("Question %d: the marks must be above 0." % n)
+        return {"id": "q%d" % n, "type": "mcq", "text": text, "options": options,
+                "answer": answer, "marks": marks}
+    points = []
+    for p in q.get("points") or []:
+        ptext = str(p.get("text") or "").strip()
+        if not ptext:
+            continue
+        marks = _number(p.get("marks"), 0)
+        if marks <= 0:
+            raise ValueError("Question %d: every key point needs marks above 0." % n)
+        points.append({"text": ptext, "marks": marks})
+    if not points:
+        raise ValueError("Question %d needs at least one model answer key point." % n)
+    lines = int(_number(q.get("lines"), 4))
+    return {"id": "q%d" % n, "type": "written", "text": text,
+            "lines": max(1, min(MAX_LINES, lines)), "points": points}
+
+
 def clean_exam(raw):
     """Validate an exam coming from the website and return a tidy copy."""
     title = str(raw.get("title") or "").strip()
     if not title:
         raise ValueError("The exam needs a title.")
-    questions = []
-    for n, q in enumerate(raw.get("questions") or [], 1):
-        text = str(q.get("text") or "").strip()
-        points = []
-        for p in q.get("points") or []:
-            ptext = str(p.get("text") or "").strip()
-            if not ptext:
-                continue
-            try:
-                marks = float(p.get("marks") or 0)
-            except (TypeError, ValueError):
-                marks = 0
-            if marks <= 0:
-                raise ValueError("Question %d: every key point needs marks above 0." % n)
-            points.append({"text": ptext, "marks": marks})
-        if not text:
-            raise ValueError("Question %d has no question text." % n)
-        if not points:
-            raise ValueError("Question %d needs at least one model answer key point." % n)
-        try:
-            lines = int(q.get("lines") or 4)
-        except (TypeError, ValueError):
-            lines = 4
-        questions.append({"id": "q%d" % n, "text": text,
-                          "lines": max(1, min(MAX_LINES, lines)), "points": points})
+    questions = [clean_question(q, n) for n, q in enumerate(raw.get("questions") or [], 1)]
     if not questions:
         raise ValueError("The exam needs at least one question.")
     exam = {"title": title, "subject": str(raw.get("subject") or "Biology").strip(),
@@ -79,6 +105,14 @@ def clean_exam(raw):
     if raw.get("sim_answers"):
         exam["sim_answers"] = raw["sim_answers"]
     return exam
+
+
+def is_mcq(q):
+    return q.get("type") == "mcq"
+
+
+def question_marks(q):
+    return q["marks"] if is_mcq(q) else sum(p["marks"] for p in q["points"])
 
 
 def exam_path(exam_id):
@@ -125,7 +159,7 @@ def delete_exam(exam_id):
 
 
 def exam_marks(exam):
-    return sum(p["marks"] for q in exam.get("questions", []) for p in q.get("points", []))
+    return sum(question_marks(q) for q in exam.get("questions", []))
 
 
 # ------------------------------------------------------------------ batches
@@ -178,6 +212,33 @@ def list_batches():
                             "students": len(r.get("students", []))})
     out.sort(key=lambda b: b["created"], reverse=True)
     return out
+
+
+def online_batch(exam):
+    """The batch that collects online answers to this exam. A new one starts
+    whenever the exam's questions change, so marks always match the questions."""
+    import hashlib
+    exam = {k: v for k, v in exam.items() if k not in ("sim_answers", "id")}
+    digest = hashlib.sha1(json.dumps(exam["questions"], sort_keys=True).encode()).hexdigest()[:8]
+    batch_id = "online-%s-%s" % (slug(exam["title"], "exam")[:40], digest)
+    with LOCK:
+        if read_json(batch_dir(batch_id) / "results.json") is None:
+            save_results(batch_id, {
+                "id": batch_id, "name": "Online answers",
+                "created": datetime.datetime.now().isoformat(timespec="seconds"),
+                "exam": exam, "online": True, "sheets": [], "students": []})
+    return batch_id
+
+
+def batch_progress(batch_id):
+    """How far marking of a batch has got."""
+    try:
+        sheets = load_results(batch_id)["sheets"]
+    except (KeyError, ValueError):
+        return None
+    count = lambda status: sum(1 for s in sheets if s["status"] == status)
+    return {"batch": batch_id, "total": len(sheets), "done": count("done"),
+            "queued": count("queued"), "errors": count("error")}
 
 
 # ------------------------------------------------------------------ corrections

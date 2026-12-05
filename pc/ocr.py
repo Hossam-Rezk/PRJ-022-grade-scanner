@@ -14,7 +14,8 @@ class Reader:
         from transformers import TrOCRProcessor, VisionEncoderDecoderModel
         self.torch = torch
         self.processor = TrOCRProcessor.from_pretrained(name)
-        self.model = VisionEncoderDecoderModel.from_pretrained(name)
+        self.device = "cuda" if torch.cuda.is_available() else "cpu"   # NVIDIA GPU if present
+        self.model = VisionEncoderDecoderModel.from_pretrained(name).to(self.device)
         self.model.eval()
         self.name = name
 
@@ -23,9 +24,11 @@ class Reader:
         out = []
         for i in range(0, len(images), batch):
             chunk = [im.convert("RGB") for im in images[i:i + batch]]
-            pixels = self.processor(images=chunk, return_tensors="pt").pixel_values
+            pixels = self.processor(images=chunk, return_tensors="pt").pixel_values.to(self.device)
             with self.torch.no_grad():
-                ids = self.model.generate(pixels, max_new_tokens=48)
+                # use_cache: the model's own config turns it off, which makes
+                # every new word recompute all earlier ones (several times slower)
+                ids = self.model.generate(pixels, max_new_tokens=48, use_cache=True)
             out += [t.strip() for t in self.processor.batch_decode(ids, skip_special_tokens=True)]
         return out
 

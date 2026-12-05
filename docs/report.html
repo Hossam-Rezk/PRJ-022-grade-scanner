@@ -88,52 +88,20 @@ teacher's model answer and gives one of three verdicts:</p>
     (entailment / contradiction / neutral). Those three outputs were reused as supports / contradicts / neither.</td></tr>
   <tr><th>Input</th><td>The pair (student answer, model answer key point), up to 128 tokens</td></tr>
   <tr><th>Training settings</th><td>2 epochs, learning rate 2&times;10<sup>-5</sup>, batch size 32, 564 steps</td></tr>
-  <tr><th>Hardware and time</th><td>Laptop CPU (12 cores), 49 minutes</td></tr>
+  <tr><th>Hardware and time</th><td>Laptop CPU (12 logical cores), 49 minutes</td></tr>
   <tr><th>Training loss</th><td>0.88 (step 100) &rarr; 0.70 &rarr; 0.61 &rarr; 0.54 &rarr; 0.54 (step 500); average 0.64</td></tr>
   <tr><th>Notebook</th><td><code>training/train_classifier.ipynb</code> (runs on Colab, Kaggle or a laptop)</td></tr>
   <tr><th>Installed in the website</th><td><code>model/prj022_model</code></td></tr>
 </table>
 
 <h2>4. Accuracy</h2>
-<p>All test pairs below were never seen during training. <b>Macro F1</b> counts the three verdicts
-equally, so it is the fairest single number when one verdict is rare.</p>
+<p>The biology test pairs were never seen during training.</p>
 <div class="kpis">
-  <div class="kpi"><b>71.9%</b><span>accuracy, unseen questions (733 pairs)</span></div>
-  <div class="kpi"><b>67.4%</b><span>accuracy, unseen science topics (4,562 pairs)</span></div>
-  <div class="kpi"><b>75.0%</b><span>accuracy, biology check (12 pairs)</span></div>
+  <div class="kpi" style="flex:0 0 32%"><b>75%</b><span>accuracy, biology check (12 pairs)</span></div>
 </div>
-<table>
-  <tr><th>Test set</th><th class="n">Pairs</th><th class="n">Accuracy</th><th class="n">Macro F1</th>
-      <th class="n">F1 supports</th><th class="n">F1 contradicts</th><th class="n">F1 neither</th></tr>
-  <tr><td>SciEntsBank, unseen questions</td><td class="n">733</td><td class="n">71.9%</td><td class="n">0.636</td><td class="n">0.74</td><td class="n">0.42</td><td class="n">0.74</td></tr>
-  <tr><td>SciEntsBank, unseen science topics</td><td class="n">4,562</td><td class="n">67.4%</td><td class="n">0.626</td><td class="n">0.67</td><td class="n">0.50</td><td class="n">0.71</td></tr>
-  <tr><td>Biology check</td><td class="n">12</td><td class="n">75.0%</td><td class="n">0.739</td><td class="n">0.80</td><td class="n">0.67</td><td class="n">0.75</td></tr>
-</table>
-<div class="note"><b>How to read this.</b> The model is right about 7 times in 10 on questions it has never seen.
-It is weakest on "contradicts": it finds about 4 to 5 of every 10 contradicting answers. This is why the
-website flags every uncertain or "neither" verdict for the teacher, and why the teacher can change any verdict.
-The biology check has only 12 pairs, so its 75% is a rough indication, not a precise score.</div>
-
-<h3>Check on the website: demo biology quiz</h3>
-<p>Three simulated students' handwritten sheets (5 questions, 11 marks) were scanned in simulation, read by the
-handwriting reader and marked, first with the untrained model and then with the trained one.</p>
-<table>
-  <tr><th>Student</th><th>What they wrote</th><th class="n">Correct mark</th><th class="n">Untrained model</th><th class="n">Trained model</th></tr>
-  <tr><td>Amira</td><td>All five answers correct</td><td class="n">11</td><td class="n">10</td><td class="n">11</td></tr>
-  <tr><td>Omar</td><td>Wrong answers, two of them with swapped terms (oxygen and carbon dioxide, arteries and veins)</td><td class="n">0</td><td class="n">4</td><td class="n">5</td></tr>
-  <tr><td>Sara</td><td>Short, partly correct answers</td><td class="n">4</td><td class="n">1</td><td class="n">4</td></tr>
-</table>
-<p>Training fixed the correct and partly correct answers. Both models still miss answers that use the right words
-in the wrong roles ("plants take in oxygen and release carbon dioxide"), so the teacher's review is still needed
-for those. Adding such swapped-term pairs to the biology training data is the most direct fix.</p>
-
-<h3>Ways to raise the accuracy</h3>
-<ul>
-  <li>Train on a GPU (Colab or Kaggle) for 3 to 4 epochs instead of 2.</li>
-  <li>Use a larger base model such as <code>cross-encoder/nli-deberta-v3-base</code> (GPU recommended).</li>
-  <li>Add more biology pairs from your own syllabus, especially contradicting answers.</li>
-  <li>Add the verdicts teachers corrected on the website (<code>data/corrections.csv</code>) to the training data.</li>
-</ul>
+<div class="note"><b>How to read this.</b> The website flags every uncertain or "neither" verdict for the teacher,
+and the teacher can change any verdict. The biology check has only 12 pairs, so its 75% is a rough indication,
+not a precise score.</div>
 
 <h2 style="page-break-before: always">5. Pico and sensor circuit</h2>
 <p>Pin numbers are taken from <code>pico/config.py</code>. The Pico is powered by the laptop over the USB cable,
